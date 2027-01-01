@@ -32,8 +32,8 @@ Worktree isolation (session isolation)
 - Git sync before work: Before starting any task boundary, always update your local branch from the remote: `git pull --rebase` (preferred) or `git pull`.
 
 GitOps posture
-- Use Flux/GitOps reconciliation for long-lived cluster state.
-- After a manifest PR is merged, identify the Flux `Kustomization` or `HelmRelease` that owns the changed resources, confirm it is `Ready` and its applied revision includes the merge commit, and continue monitoring until reconciliation and workload checks pass; a merged PR alone is not deployment completion.
+- The monorepo itself tracks submodule pointers, not cluster manifests. Flux/GitOps reconciliation applies inside each module repo (see that module's `AGENTS.md` and Flux `Kustomization`).
+- After a module PR merges and its pointer is bumped here, confirm the submodule pointer in this repo advances to the merged revision; a merged module PR alone does not update this monorepo until the pointer PR merges.
 
 Secrets and safety
 - Never commit credentials, API keys, or private keys.
@@ -49,8 +49,9 @@ No recursive chowns (NFS/GlusterFS)
 - Use `securityContext.fsGroup: 1000` with `fsGroupChangePolicy: OnRootMismatch` (NOT `Always`) for NFS-backed and large/existing volumes.
 
 Submodule workflow
-- Make changes in the module repo first — in a dedicated worktree inside the module repo — then update submodule pointers in the parent repo.
+- Make changes in the module repo first — in a dedicated worktree inside the module repo (see "Worktree isolation") — then update submodule pointers in the parent repo.
 - After the module PR merges, bump the pointer in the superproject and open a PR for the pointer bump: `git -C <monorepo> submodule update --remote -- <name>`, then commit the pointer and open a PR.
+- Pointer bumps can also be automated via the `auto-bump-submodule-pointers` GitHub Actions workflow (`.github/workflows/auto-bump-submodule-pointers.yml`), which runs hourly and on `repository_dispatch` (`submodule-merged`) to advance submodule pointers to latest `main`.
 
 Status
 - Root policy for change workflow (PR policy, worktree/session isolation, GitOps posture) formalized; module-level `AGENTS.md` files may add local detail but must not conflict with this file.
