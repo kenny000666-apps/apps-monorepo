@@ -1,0 +1,125 @@
+name: Auto-bump submodule pointers
+
+on:
+  schedule:
+    - cron: '0 * * * *'  # hourly fallback to catch anything missed
+  repository_dispatch:
+    types: [submodule-merged]
+  workflow_dispatch:
+    inputs:
+      submodule:
+        description: "Specific submodule to bump (optional; bumps all when omitted)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  bump-submodule-pointers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout monorepo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install jq
+        run: sudo apt-get update -y && sudo apt-get install -y jq
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Determine target submodule(s)
+        id: target
+        run: |
+          # repository_dispatch payload: client_payload.submodule
+          # workflow_dispatch input: submodule
+          TARGET=""
+          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
+            TARGET="${{ github.event.client_payload.submodule || '' }}"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TARGET="${{ github.event.inputs.submodule || '' }}"
+          fi
+          echo "target=$TARGET" >> $GITHUB_OUTPUT
+          echo "Target submodule: ${TARGET:-all}"
+
+      - name: Bump submodule pointer(s)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO_PAT: ${{ secrets.GH_REPO_PAT }}
+        run: |
+          set -euo pipefail
+
+          TARGET="${{ steps.target.outputs.target }}"
+
+          # Build the list of submodule paths from .gitmodules
+          mapfile -t ALL_SUBMODULES < <(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}')
+
+          if [ -n "$TARGET" ]; then
+            # Validate the target exists, then bump only it
+            FOUND=0
+            for SUBMODULE in "${ALL_SUBMODULES[@]}"; do
+              if [ "$(basename "$SUBMODULE")" = "$TARGET" ]; then
+                FOUND=1
+                break
+              fi
+            done
+            if [ "$FOUND" -eq 0 ]; then
+              echo "Target submodule '$TARGET' not declared in .gitmodules, nothing to do."
+              exit 0
+            fi
+            SUBMODULES=("$SUBMODULE")
+          else
+            SUBMODULES=("${ALL_SUBMODULES[@]}")
+          fi
+
+          for SUBMODULE in "${SUBMODULES[@]}"; do
+            NAME="$(basename "$SUBMODULE")"
+            BRANCH="$(git config -f .gitmodules --get "submodule.${NAME}.branch" 2>/dev/null || echo main)"
+            URL="$(git config -f .gitmodules --get "submodule.${NAME}.url" 2>/dev/null || true)"
+
+            echo "::group::Checking $NAME ($SUBMODULE) -> $BRANCH"
+
+            # Current pointer recorded in the monorepo tree
+            CURRENT="$(git ls-tree HEAD "$SUBMODULE" | awk '{print $3}')"
+            if [ -z "$CURRENT" ]; then
+              echo "  $NAME is not recorded in HEAD, skipping."
+              echo "::endgroup::"
+              continue
+            fi
+
+            # Latest commit on the submodule's tracked branch via the GitHub API
+            # Derive owner/repo from the submodule URL (supports ssh and https)
+            REPO_PATH="$(echo "$URL" | sed -E 's#^(https?://github\.com/|git@github\.com:)##; s#\.git$##')"
+            OWNER="$(echo "$REPO_PATH" | cut -d/ -f1)"
+            REPO="$(echo "$REPO_PATH" | cut -d/ -f2)"
+
+            LATEST="$(curl -sS -H "Authorization: Bearer ${GH_REPO_PAT}" \
+              "https://api.github.com/repos/${OWNER}/${REPO}/commits/${BRANCH}" | jq -r .sha)"
+
+            if [ -z "$LATEST" ] || [ "$LATEST" = "null" ]; then
+              echo "  failed to fetch latest ${NAME}/${BRANCH} commit, skipping."
+              echo "::endgroup::"
+              continue
+            fi
+
+            if [ "$CURRENT" = "$LATEST" ]; then
+              echo "  $NAME is already at latest ${BRANCH} (${LATEST:0:7})."
+              echo "::endgroup::"
+              continue
+            fi
+
+            echo "  $NAME/${BRANCH} advanced: ${CURRENT:0:7} -> ${LATEST:0:7}"
+
+            # Stage the new submodule pointer (gitlink) directly -- no submodule
+            # checkout needed for a pointer-only bump, and SSH clone access is
+            # unavailable in GitHub-hosted runners anyway.
+            git update-index --cacheinfo 160000,"$LATEST","$SUBMODULE"
+            git commit -m "chore: update ${NAME} submodule pointer to ${LATEST:0:7} (automated)"
+          done
+
+          # Push all pointer bumps to main directly -- no branch, no PR, no approval friction
+          git push origin main
