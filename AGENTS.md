@@ -1,18 +1,23 @@
-Kenny000666-apps Monorepo Agent Notes
+Kenny000666-apps Monorepo — Apps & Services
 
 Scope
 - This is the org-level policy file for the `kenny000666-apps` monorepo.
+- The monorepo tracks **apps and services we are responsible for building** as git submodules. Each app repo owns its own source, builds its own artifacts (container images, binaries, static bundles), and publishes them from CI into that repo (e.g. GitHub Releases, GHCR images, or tagged artifacts consumed by Flux/kustomize image digests).
 - Module-level `AGENTS.md` files can add local detail, but they must not conflict with this file.
 
+App ownership
+- Each app repo is responsible for building its own artifacts. The monorepo does not build or release on behalf of apps — it only records submodule pointers.
+- When an app ships a new artifact, update its repo, then bump the submodule pointer here so the cluster (Flux/kustomize image pin) consumes the new version.
+
 Deployment and PR policy
-- Changes to shared-cluster workloads must go through pull requests.
+- Changes to apps and services must go through pull requests.
 - Deployment process:
-  1. Validate the change locally, push its topic branch, and open a PR targeting `main`.
+  1. Validate the change locally, push its topic branch, and open a PR targeting `main` in the **app repo**.
   2. Send the PR to the PR agent for review and the normal approval/merge workflow. Use the `zeroclaw-connect` skill for the correct transport and endpoint. Do not self-approve, bypass branch protection, override failed checks, or merge directly.
-  3. After the PR agent reports the merge, monitor for the merged revision and verify the affected workloads are healthy before calling the deployment complete.
+  3. After the PR agent reports the merge, confirm the new artifact is built and the app's Flux/kustomize image pin advances, then verify the workload is healthy before calling the deployment complete.
 - Do not auto-merge PRs by default unless explicitly enabled by repository policy.
-- Do not perform direct long-lived mutations on shared resources (`kubectl apply`, `kubectl patch`, `kubectl edit`).
-- Local validation commands are allowed (render, lint, dry-run).
+- Do not perform direct long-lived mutations (`kubectl apply`, `kubectl patch`, `kubectl edit`) against app namespaces.
+- Local validation commands are allowed (render, lint, dry-run, build).
 
 Worktree isolation (session isolation)
 - This section is the **single source of truth** for worktree policy. Module `AGENTS.md` files must not inline their own copy — they should point here.
@@ -26,14 +31,14 @@ Worktree isolation (session isolation)
 - Do all edits, local validation, and commits in the worktree. Rebase onto latest `main` before pushing: `git fetch origin main && git rebase origin/main`. Push early: `git push -u origin <task-branch>`.
 - Merge via PR targeting `main`. Never push or merge directly to `main`.
 - Read-only inspection of a shared checkout is fine; never `git checkout`, `git stash`, `git reset`, or `git commit` there.
-- Submodules: superproject worktrees do NOT isolate submodule work. For changes inside a module, create the worktree inside that module's own repository.
+- Submodules: superproject worktrees do NOT isolate submodule work. For changes inside an app, create the worktree inside that app's own repository.
 - Cleanup after merge: `git worktree remove .worktrees/<task>` (`--force` if needed) and `git worktree prune`. Never remove a worktree while another session is active on it. Run `git worktree prune` periodically to drop orphaned entries.
 
 - Git sync before work: Before starting any task boundary, always update your local branch from the remote: `git pull --rebase` (preferred) or `git pull`.
 
 GitOps posture
-- The monorepo itself tracks submodule pointers, not cluster manifests. Flux/GitOps reconciliation applies inside each module repo (see that module's `AGENTS.md` and Flux `Kustomization`).
-- After a module PR merges and its pointer is bumped here, confirm the submodule pointer in this repo advances to the merged revision; a merged module PR alone does not update this monorepo until the pointer PR merges.
+- The monorepo itself tracks submodule pointers, not cluster manifests. Flux/GitOps reconciliation applies inside each app repo (see that app's `AGENTS.md` and Flux `Kustomization` / kustomize image pin).
+- After an app PR merges and its pointer is bumped here, confirm the submodule pointer in this repo advances to the merged revision; a merged app PR alone does not update this monorepo until the pointer PR merges.
 
 Secrets and safety
 - Never commit credentials, API keys, or private keys.
@@ -49,8 +54,8 @@ No recursive chowns (NFS/GlusterFS)
 - Use `securityContext.fsGroup: 1000` with `fsGroupChangePolicy: OnRootMismatch` (NOT `Always`) for NFS-backed and large/existing volumes.
 
 Submodule workflow
-- Make changes in the module repo first — in a dedicated worktree inside the module repo (see "Worktree isolation") — then update submodule pointers in the parent repo.
-- After the module PR merges, bump the pointer in the superproject and open a PR for the pointer bump: `git -C <monorepo> submodule update --remote -- <name>`, then commit the pointer and open a PR.
+- Make changes in the app repo first — in a dedicated worktree inside the app repo — then update submodule pointers in the parent repo.
+- After the app PR merges, bump the pointer in the superproject and open a PR for the pointer bump: `git -C <monorepo> submodule update --remote -- <name>`, then commit the pointer and open a PR.
 - Pointer bumps can also be automated via the `auto-bump-submodule-pointers` GitHub Actions workflow (`.github/workflows/auto-bump-submodule-pointers.yml`), which runs hourly and on `repository_dispatch` (`submodule-merged`) to advance submodule pointers to latest `main`.
 
 Status
