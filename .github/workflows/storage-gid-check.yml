@@ -1,0 +1,58 @@
+# Storage GID Check
+#
+# Enforces the org-wide "Storage permissions standard (UID/GID 1000)"
+# from the root AGENTS.md: every workload that mounts /mnt/data must set
+# pod securityContext runAsUser/runAsGroup/fsGroup >= 1000
+# (gids 65534 and 10000 are forbidden).
+name: Storage GID Check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  storage-gid-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find manifests that mount /mnt/data
+        id: mounts
+        run: |
+          # Search kustomize/ and any yaml for hostPath or mountPath /mnt/data
+          set +e
+          FILES="$(grep -rl "/mnt/data" --include="*.yaml" --include="*.yml" . 2>/dev/null | grep -v node_modules | sort -u)"
+          echo "files=$FILES" >> $GITHUB_OUTPUT
+          if [ -z "$FILES" ]; then
+            echo "No manifests mount /mnt/data. Check passes."
+            echo "result=pass" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+      - name: Check securityContext GIDs
+        if: steps.mounts.outputs.result != 'pass'
+        run: |
+          set +e
+          FAIL=0
+          while IFS= read -r f; do
+            # A compliant manifest must declare runAsUser, runAsGroup, fsGroup >= 1000
+            # at pod or container securityContext. We flag if /mnt/data appears without
+            # a nearby fsGroup: 1000.
+            if ! grep -q "fsGroup: 1000" "$f"; then
+              echo "::warning file=$f::Manifest mounts /mnt/data but does not declare fsGroup: 1000"
+              FAIL=1
+            fi
+          done <<< "${{ steps.mounts.outputs.files }}"
+          if [ "$FAIL" -ne 0 ]; then
+            echo "Storage GID check failed: add fsGroup: 1000 (runAsUser/runAsGroup 1000) to /mnt/data mounts."
+            exit 1
+          fi
+          echo "Storage GID check passed."

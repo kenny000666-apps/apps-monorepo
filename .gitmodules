@@ -1,0 +1,89 @@
+[submodule "sops-portal"]
+	path = sops-portal
+	url = git@github.com:kenny000666-apps/sops-portal.git
+	branch = main
+
+[submodule "clawhub-resolver"]
+	path = clawhub-resolver
+	url = git@github.com:kenny000666-apps/clawhub-resolver.git
+	branch = main
+
+[submodule "reconcile-finance"]
+	path = reconcile-finance
+	url = git@github.com:kenny000666-apps/reconcile-finance.git
+	branch = main
+
+[submodule "odds-scraper"]
+	path = odds-scraper
+	url = git@github.com:kenny000666-apps/odds-scraper.git
+	branch = main
+
+[submodule "fava-dashboards"]
+	path = fava-dashboards
+	url = git@github.com:kenny000666-apps/fava-dashboards.git
+	branch = main
+
+[submodule "odds-portal"]
+	path = odds-portal
+	url = git@github.com:kenny000666-apps/odds-portal.git
+	branch = main
+
+[submodule "MakersVault"]
+	path = MakersVault
+	url = git@github.com:kenny000666-apps/MakersVault.git
+	branch = main
+
+[submodule "whatsapp-archive-reader"]
+	path = whatsapp-archive-reader
+	url = git@github.com:kenny000666-apps/whatsapp-archive-reader.git
+	branch = main
+
+[submodule "whatsapp-archive-api"]
+	path = whatsapp-archive-api
+	url = git@github.com:kenny000666-apps/whatsapp-archive-api.git
+	branch = main
+
+[submodule "hydroponics_controller"]
+	path = hydroponics_controller
+	url = git@github.com:kenny000666-apps/hydroponics_controller.git
+	branch = main
+
+[submodule "ch-filing-portal"]
+	path = ch-filing-portal
+	url = git@github.com:kenny000666-apps/ch-filing-portal.git
+	branch = main
+
+[submodule "sainsburys-portal"]
+	path = sainsburys-portal
+	url = git@github.com:kenny000666-apps/sainsburys-portal.git
+	branch = main
+
+[submodule "odds-connector-matchbook"]
+	path = odds-connector-matchbook
+	url = git@github.com:kenny000666-apps/odds-connector-matchbook.git
+	branch = main
+
+[submodule "odds-connector-betfair"]
+	path = odds-connector-betfair
+	url = git@github.com:kenny000666-apps/odds-connector-betfair.git
+	branch = main
+
+[submodule "chromesync-history-service"]
+	path = chromesync-history-service
+	url = git@github.com:kenny000666-apps/chromesync-history-service.git
+	branch = main
+
+[submodule "einhell-mower"]
+	path = einhell-mower
+	url = git@github.com:kenny000666-apps/einhell-mower.git
+	branch = main
+
+[submodule "agy-bridge"]
+	path = agy-bridge
+	url = git@github.com:kenny000666-apps/agy-bridge.git
+	branch = main
+
+[submodule "ai"]
+	path = ai
+	url = git@github.com:kenny000666-apps/ai.git
+	branch = main
